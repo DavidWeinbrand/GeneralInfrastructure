@@ -57,3 +57,21 @@ param set COM_DISARM_PRFLT 0
 # Harmonic-only: the stock x500 airframe sets NAV_DLL_ACT 2 and then refuses to arm
 # with "No connection to the GCS". The Classic iris leaves it off, so match that.
 param set NAV_DLL_ACT 0
+
+# Real-drone limits and velocity response (droneParams/rlcat*.params), so the sim
+# turns, accelerates and tracks velocity commands like the real airframe. Inner
+# attitude/rate gains stay at the sim model defaults: they are tuned to the
+# physical frame, which the sim model is not.
+# MPC_XY_VEL_*_ACC stay at PX4 defaults: the real-drone 4.7/4.8/0.4 make the
+# lighter-thrust sim x250 rock at ~0.5 Hz whenever yaw is left free (S4/S5/S16).
+param set MPC_YAWRAUTO_MAX 360
+param set MPC_YAWRAUTO_ACC 180
+param set MC_YAWRATE_MAX 1000
+param set MC_ROLLRATE_MAX 1600
+param set MC_PITCHRATE_MAX 1600
+param set MC_SLOW_DEF_YAWR 360
+param set MPC_Z_VEL_P_ACC 8
+param set MPC_Z_VEL_I_ACC 1.7
+param set MPC_Z_VEL_D_ACC 0.1
+param set MPC_POS_MODE 0
+param set MPC_MAN_TILT_MAX 60

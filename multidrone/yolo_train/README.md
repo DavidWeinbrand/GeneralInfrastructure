@@ -67,7 +67,7 @@ The broken v2 fails it (val mAP50 0.014 on clean images).
 
 ## 3. Use it in the sim
 
-Start the sim as usual. The drone 1 preview draws `air_defense_*` boxes in green and `human` in red.
+Start the sim as usual. The drone 1 preview draws the radar box in green, labelled `S400-Radar`, the launcher box in orange, labelled `S400-Launcher`, and `human` in red. A red cross marks the object drone 1 has locked.
 
 Once `aqaba_yolo11s.pt` exists it is the default (`yolo_config.py`), so
 `CATSWARM_YOLO_WEIGHTS` is only needed to pick another checkpoint.

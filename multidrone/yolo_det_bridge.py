@@ -101,17 +101,26 @@ def boxes_from_result(result) -> list[dict]:
 
 PEOPLE_CLASSES = {"person", "pedestrian", "people", "human"}
 DISPLAY_LABELS = {"truck": "Air defense", "pedestrian": "human", "human": "Human",
-                  "air_defense_radar": "Air defense radar", "air_defense_launcher": "Air defense launcher"}  # display only; published class_id stays the detector's
+                  "air_defense_radar": "S400-Radar", "air_defense_launcher": "S400-Launcher"}  # display only; published class_id stays the detector's
 # Only these are drawn in the preview. VisDrone "truck" stands in for air defenses with the
 # stock model; the aqaba model (yolo_train/) has the air-defense classes and "human".
 DISPLAY_CLASSES = {"truck", "air_defense_radar", "air_defense_launcher", "human"}
 PEOPLE_BGR = (0, 0, 230)
 DEFAULT_BGR = (0, 220, 0)
+LAUNCHER_BGR = (0, 165, 255)  # orange; radar stays green
+LOCK_MARKER_PORT = 8701  # drone 1 SCAN_OBS socket; topic LOCK_MARKER
+LOCK_TOPIC = b"LOCK_MARKER"
+LOCK_CROSS_BGR = (0, 0, 255)
 
 
 def box_style(class_id: str) -> tuple[str, tuple[int, int, int]]:
-    """Preview label and BGR colour: people red, everything else (trucks = air defenses) green."""
-    colour = PEOPLE_BGR if class_id in PEOPLE_CLASSES else DEFAULT_BGR
+    """Preview label and BGR colour. People red, S400 launcher orange, radar and trucks green."""
+    if class_id in PEOPLE_CLASSES:
+        colour = PEOPLE_BGR
+    elif class_id == "air_defense_launcher":
+        colour = LAUNCHER_BGR
+    else:
+        colour = DEFAULT_BGR
     return DISPLAY_LABELS.get(class_id, class_id), colour
 
 
@@ -135,6 +144,33 @@ def draw_boxes(image, boxes: list[dict]):
             cv2.FONT_HERSHEY_SIMPLEX, 0.4, colour, 1, cv2.LINE_AA,
         )
     return out
+
+
+def lock_box_from_marker(payload) -> tuple[float, float, float, float] | None:
+    """Pixel box from drone 1's LOCK_MARKER, or None when nothing is locked."""
+    if not isinstance(payload, dict) or not payload.get("locked"):
+        return None
+    try:
+        box = tuple(float(payload[key]) for key in ("x1", "y1", "x2", "y2"))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not all(math.isfinite(v) for v in box):
+        return None
+    return box
+
+
+def draw_lock_crosshair(image, box):
+    """Red cross at the centre of the locked box. The image is changed in place."""
+    import cv2
+
+    if box is None:
+        return image
+    cx = int(round((box[0] + box[2]) * 0.5))
+    cy = int(round((box[1] + box[3]) * 0.5))
+    arm = 14
+    cv2.line(image, (cx - arm, cy), (cx + arm, cy), LOCK_CROSS_BGR, 2, cv2.LINE_AA)
+    cv2.line(image, (cx, cy - arm), (cx, cy + arm), LOCK_CROSS_BGR, 2, cv2.LINE_AA)
+    return image
 
 
 def fetch_jpeg(url: str, timeout: float = 2.0):
@@ -216,10 +252,46 @@ def _publish_boxes(sock, frame_id: int, boxes: list[dict]) -> int:
     return frame_id
 
 
+def _open_lock_sub():
+    """Latest lock box from drone 1. Connect succeeds even if the system manager is down."""
+    import zmq
+
+    sock = zmq.Context.instance().socket(zmq.SUB)
+    sock.connect(f"tcp://127.0.0.1:{LOCK_MARKER_PORT}")
+    sock.setsockopt(zmq.SUBSCRIBE, LOCK_TOPIC)
+    sock.setsockopt(zmq.RCVTIMEO, 0)
+    return sock
+
+
+def read_lock_box(sock, current):
+    """Drain queued LOCK_MARKER messages. Keeps current when none arrived."""
+    import zmq
+
+    latest = current
+    while True:
+        try:
+            parts = sock.recv_multipart(flags=zmq.NOBLOCK)
+        except zmq.Again:
+            break
+        except zmq.ZMQError:
+            break
+        if len(parts) < 2:
+            continue
+        try:
+            payload = json.loads(parts[1].decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError):
+            continue
+        latest = lock_box_from_marker(payload)
+    return latest
+
+
 def _show(image, boxes: list[dict], drone_id: int = 1,
-          window_name: str = WINDOW_NAME) -> None:
+          window_name: str = WINDOW_NAME, lock_box=None) -> None:
     try:
-        show_frame(label_drone_preview(draw_boxes(image, boxes), drone_id), window_name)
+        frame = label_drone_preview(draw_boxes(image, boxes), drone_id)
+        if drone_id == 1:
+            draw_lock_crosshair(frame, lock_box)
+        show_frame(frame, window_name)
     except Exception as exc:
         print(f"yolo_det_bridge: camera window failed: {exc}", flush=True)
 
@@ -280,24 +352,29 @@ def run_jpeg(url: str, weights_path: str, *, device: str, detect_hz: float,
     lock = threading.Lock()
     state = {"image": image, "seq": 1, "boxes": []}
     stop = threading.Event()
+    lock_sock = _open_lock_sub()
+    lock_box = None
 
     threading.Thread(target=_detect_latest, args=(model, sock, state, lock, stop),
                      kwargs=dict(device=device, detect_hz=detect_hz), name="yolo_det", daemon=True).start()
     try:
         while True:
             started = time.monotonic()
-            nxt = fetch_jpeg(url)
+            # Drone 2 is painted even when drone 1's camera is dead. A 2 s wait
+            # on port 5700 used to skip this window for the rest of the flight.
+            drone2 = fetch_jpeg(drone2_url, timeout=0.1)
+            if drone2 is not None:
+                _show(drone2, [], 2, DRONE2_WINDOW_NAME)
+            nxt = fetch_jpeg(url, timeout=0.1)
             if nxt is None:
-                time.sleep(0.02)
+                time.sleep(max(0.0, 1.0 / PREVIEW_HZ - (time.monotonic() - started)))
                 continue
             with lock:
                 state["image"] = nxt
                 state["seq"] += 1
                 boxes = list(state["boxes"])
-            _show(nxt, boxes)
-            drone2 = fetch_jpeg(drone2_url, timeout=0.1)
-            if drone2 is not None:
-                _show(drone2, [], 2, DRONE2_WINDOW_NAME)
+            lock_box = read_lock_box(lock_sock, lock_box)
+            _show(nxt, boxes, lock_box=lock_box)
             time.sleep(max(0.0, 1.0 / PREVIEW_HZ - (time.monotonic() - started)))
     finally:
         stop.set()
@@ -329,6 +406,8 @@ def run_ros(weights_path: str, *, device: str, detect_hz: float) -> None:
     lock = threading.Lock()
     state = {"image": None, "seq": 0, "boxes": []}
     stop = threading.Event()
+    lock_sock = _open_lock_sub()
+    lock_box = None
 
     threading.Thread(target=_detect_latest, args=(model, sock, state, lock, stop),
                      kwargs=dict(device=device, detect_hz=detect_hz), name="yolo_det", daemon=True).start()
@@ -343,7 +422,8 @@ def run_ros(weights_path: str, *, device: str, detect_hz: float) -> None:
                 state["image"] = image
                 state["seq"] += 1
                 boxes = list(state["boxes"])
-            _show(image, boxes)
+            lock_box = read_lock_box(lock_sock, lock_box)
+            _show(image, boxes, lock_box=lock_box)
             time.sleep(period)
     finally:
         stop.set()

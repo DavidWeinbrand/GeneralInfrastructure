@@ -89,12 +89,10 @@ if [ "$num_vehicles" -gt 255 ]; then
 	exit 1
 fi
 
-# Shadows are off by default: each render sensor (lidar, flow camera, VIO camera) redraws
-# the scene including shadows, which held a power-capped laptop GPU at 5-25% real time
-# with four drones. CATSWARM_GZ_SHADOWS=1 restores them (GUI looks nicer, sim runs slower).
-# aqaba_small too: with its shadows on the GUI alone pinned the GPU at 100% (RTF ~0.8).
-shadows=off
-[ "${CATSWARM_GZ_SHADOWS:-0}" = "1" ] && shadows=on
+# Shadows are on unless CATSWARM_GZ_SHADOWS=0. Each render sensor redraws them, so a
+# laptop GPU can drop below real time (aqaba_small GUI alone was about RTF 0.8).
+shadows=on
+[ "${CATSWARM_GZ_SHADOWS:-1}" = "0" ] && shadows=off
 
 spawn_yaws=()
 pose_for() { # instance index (0-based) -> "x,y,z,0,0,yaw"
