@@ -7,6 +7,7 @@ import logging
 import socket
 import struct
 import threading
+import time
 
 # Gazebo vio_cam update_rate is 30. The operator JPEG follows that.
 # The gray VIO stream stays slower: its Python conversion is the heavy copy.
@@ -147,6 +148,21 @@ def serve_frames(drone_id: int, *, bind_fn, gray_iter) -> None:
                 _close_quiet(conn)
     finally:
         _close_quiet(srv)
+
+
+def iter_latest_jpeg(latest: dict, stop=None):
+    """Yield the newest JPEG. Repeats it when the camera stalls.
+
+    The preview server has one thread and listen(1). Waiting inside an accepted
+    connection for a new stamp leaves that port stuck in CLOSE-WAIT, and the
+    other drone's window never gets another frame.
+    """
+    while stop is None or not stop():
+        body = latest.get("body")
+        if body is None:
+            time.sleep(0.002)
+            continue
+        yield body
 
 
 def serve_latest_jpeg(drone_id: int, *, bind_fn, jpeg_iter) -> None:
@@ -315,16 +331,7 @@ if __name__ == "__main__":
                     time.sleep(remain)
 
         def jpeg_iter():
-            import time
-            last = None
-            while not rospy.is_shutdown():
-                body = latest_jpeg["body"]
-                stamp = latest_jpeg["t"]
-                if body is None or stamp == last:
-                    time.sleep(0.002)
-                    continue
-                last = stamp
-                yield body
+            yield from iter_latest_jpeg(latest_jpeg, rospy.is_shutdown)
 
         def jpeg_thread_fn():
             if encode_fn is None:

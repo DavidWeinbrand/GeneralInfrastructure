@@ -25,6 +25,7 @@ from vio_cam_tcp import (  # noqa: E402
     CAMERA_HZ,
     PREVIEW_HZ,
     _default_bind,
+    iter_latest_jpeg,
     jpeg_bytes_from_rgb_array,
     serve_frames,
     serve_latest_jpeg,
@@ -106,13 +107,7 @@ def _serve_drone(node, image_cls, drone_id: int) -> None:
             time.sleep(max(0.0, 1.0 / PREVIEW_HZ - (time.monotonic() - started)))
 
     def jpeg_iter():
-        last = None
-        while True:
-            if preview["body"] is None or preview["t"] == last:
-                time.sleep(0.002)
-                continue
-            last = preview["t"]
-            yield preview["body"]
+        yield from iter_latest_jpeg(preview)
 
     threading.Thread(target=encode_preview, daemon=True).start()
     threading.Thread(

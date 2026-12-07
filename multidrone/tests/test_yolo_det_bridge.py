@@ -250,6 +250,8 @@ def test_preview_style_marks_people_red_and_trucks_as_air_defense():
     assert box_style("people")[1] == box_style("person")[1] == (0, 0, 230)
     assert box_style("truck") == ("Air defense", (0, 220, 0))
     assert box_style("human") == ("Human", (0, 0, 230))
+    assert box_style("air_defense_radar") == ("S400-Radar", (0, 220, 0))
+    assert box_style("air_defense_launcher") == ("S400-Launcher", (0, 165, 255))
 
 
 def test_preview_draws_only_air_defense_and_human_boxes():
@@ -310,3 +312,17 @@ def test_homing_mark_is_cyan_on_the_locked_box_only_while_the_flag_is_on():
         image, boxes, drone_id=2, homing_enabled=True, lock=lock, trails={},
     )
     assert cyan_count(drone2) == 0
+
+
+def test_lock_crosshair_is_red_at_the_locked_centre():
+    import numpy as np
+    from yolo_det_bridge import draw_lock_crosshair, lock_box_from_marker
+
+    assert lock_box_from_marker({"locked": False}) is None
+    assert lock_box_from_marker({"locked": True, "x1": 10, "y1": 20, "x2": 30, "y2": 40}) == (10.0, 20.0, 30.0, 40.0)
+    assert lock_box_from_marker({"locked": True, "x1": float("nan"), "y1": 0, "x2": 1, "y2": 1}) is None
+
+    image = np.zeros((64, 64, 3), dtype=np.uint8)
+    draw_lock_crosshair(image, (10.0, 20.0, 30.0, 40.0))
+    assert tuple(image[30, 20]) == (0, 0, 255)
+    assert not image[0, 0].any()

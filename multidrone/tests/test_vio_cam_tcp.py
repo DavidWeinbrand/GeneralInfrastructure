@@ -207,6 +207,24 @@ def test_image_to_gray_uses_row_step():
     assert list(_image_to_gray(msg)) == [76, 149, 29, 10]
 
 
+def test_iter_latest_jpeg_repeats_a_stalled_camera():
+    import threading
+    from vio_cam_tcp import iter_latest_jpeg
+
+    frames = []
+
+    def pull():
+        it = iter_latest_jpeg({"body": b"frame", "t": 1})
+        frames.append(next(it))
+        frames.append(next(it))
+
+    worker = threading.Thread(target=pull)
+    worker.start()
+    worker.join(0.3)
+    assert not worker.is_alive()
+    assert frames == [b"frame", b"frame"]
+
+
 def test_jpeg_preview_port():
     from vio_cam_tcp import jpeg_preview_port
     assert jpeg_preview_port(1) == 5700

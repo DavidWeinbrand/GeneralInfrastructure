@@ -2,7 +2,7 @@
 
 ## [2026-11-23] x250 lidar fix and altitude over buildings (Harmonic sim)
 - Fix: the half-scale x250 moved sensor links inward but kept the optical-flow housing full size, so the box sat 2 cm under the lidar. The lidar read `-inf` (closer than its 2 cm minimum) at every height. The SM then took the drone to be on the pad, climbed past the 30 m target and alternated climb and descend in S4. `gen_model.py` now scales every link's visuals and collisions. Isolated check at 3 m: 0.02 m before, 2.975 m after; 0.0885 m on the pad. Restart the sim to regenerate the models.
-- `aqaba_small` now starts with shadows off like every other world (`CATSWARM_GZ_SHADOWS=1` turns them on). With shadows on, the Gazebo GUI alone pinned the laptop GPU (RTF about 0.8). Restart the sim to apply.
+- Gazebo shadows are on by default (`CATSWARM_GZ_SHADOWS=0` turns them off). On a laptop GPU the GUI can drop below real time. Restart the sim to apply.
 - Sim altitude holds over the ground, not roofs. `4001_gz_x500.post` sets `EKF2_RNG_A_HMAX=1.0` so conditional range aid (`EKF2_RNG_CTRL=1`, written by takeoff prep) cannot make the lidar PX4's height source above 1 m. It also sets `MPC_ALT_MODE=0` (altitude following). Sim only: real drones are unchanged. The SM still reads the lidar directly for takeoff, landing and homing height.
 
 ## [2026-11-18] Aqaba world available in the CatSwarm GUI

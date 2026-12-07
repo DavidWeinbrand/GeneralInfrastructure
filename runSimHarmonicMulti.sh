@@ -59,7 +59,7 @@ while [[ $# -gt 0 ]]; do
             echo "  Env CATSWARM_YOLO_WEIGHTS     Default: multidrone/weights/aqaba_yolo11s.pt if built (yolo_train/), else visdrone_yolo11s.pt"
             echo "  Env CATSWARM_YOLO_DEVICE=auto|cpu|cuda:0; CATSWARM_YOLO_HZ=10 (detection cap)"
             echo "  GPU runtime: bash multidrone/setup_yolo_gpu.sh (does not change flight/RL Python)"
-            echo "  Env CATSWARM_GZ_SHADOWS=0|1   Gazebo shadows; off keeps real time on a laptop GPU (default: 0)"
+            echo "  Env CATSWARM_GZ_SHADOWS=0|1   Gazebo shadows (default: 1; 0 keeps real time on a laptop GPU)"
             echo "  Env CATSWARM_GZ_SENSOR_HZ=N   Lidar/optical-flow render rate; lower on a weak GPU (default: 20)"
             echo "  Env CATSWARM_SIM_GPU=auto|on|off  NVIDIA GPU for Gazebo in Docker (default: auto)"
             echo "  Env CATSWARM_HARMONIC_IMAGE   Image to run (default: px4-harmonic-sim:latest)"
@@ -171,7 +171,7 @@ catswarm_docker run -it --net=host \
            --env="CATSWARM_WORLD=${WORLD}" \
            --env="CATSWARM_VIO_CAM=${VIO_CAM}" \
            --env="CATSWARM_YOLO_DET=${CATSWARM_YOLO_DET:-1}" \
-           --env="CATSWARM_GZ_SHADOWS=${CATSWARM_GZ_SHADOWS:-}" \
+           --env="CATSWARM_GZ_SHADOWS=${CATSWARM_GZ_SHADOWS:-1}" \
            --env="CATSWARM_GZ_SENSOR_HZ=${CATSWARM_GZ_SENSOR_HZ:-20}" \
            --env="CATSWARM_COLLISION_FEEDBACK=${CATSWARM_COLLISION_FEEDBACK:-0}" \
            --env="CATSWARM_VIO_PITCH=${VIO_PITCH}" \
